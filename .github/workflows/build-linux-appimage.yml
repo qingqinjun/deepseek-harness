@@ -1,0 +1,62 @@
+name: Build Linux x64 AppImage
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - build-linux-appimage
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      DSH_TELEMETRY_DISABLED: "1"
+      CI: "true"
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/.ghcup /opt/microsoft 2>/dev/null || true
+          df -h
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: pnpm
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip desktop-file-utils xvfb libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Linux x64 AppImage (unsigned local)
+        run: xvfb-run -a pnpm run package:desktop:linux:x64:local
+
+      - name: List built artifacts
+        run: |
+          find apps/desktop/.desktop-build/targets/linux-x64 -maxdepth 4 -type f -printf '%p %s bytes\n' | sort | tail -80
+
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-linux-x64-appimage
+          path: apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
